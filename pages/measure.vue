@@ -293,7 +293,7 @@ async function runIsland() {
         </article>
         <article class="stat">
           <span>JavaScript transferred</span>
-          <strong>{{ scriptBytes(self) }} B</strong>
+          <strong style="white-space: nowrap">{{ scriptBytes(self) + " B" }}</strong>
         </article>
       </div>
       <div class="stats-grid" style="margin-top: 12px">
@@ -307,7 +307,7 @@ async function runIsland() {
         </article>
         <article class="stat">
           <span>Inline script bytes</span>
-          <strong>{{ self ? self.inlineBytes : 0 }} B</strong>
+          <strong style="white-space: nowrap">{{ (self ? self.inlineBytes : 0) + " B" }}</strong>
         </article>
       </div>
       <p class="lede" style="margin-top: 16px; font-size: 1rem">
@@ -323,7 +323,7 @@ async function runIsland() {
       <div v-if="self">
         <article v-if="self.doc" class="stat">
           <span>Document</span>
-          <strong>{{ self.doc.transfer }} B</strong>
+          <strong style="white-space: nowrap">{{ self.doc.transfer + " B" }}</strong>
           <p>{{ self.doc.decoded }} B decoded, response end {{ self.doc.end }} ms</p>
         </article>
         <table v-if="self.scripts.length > 0" style="width: 100%; margin-top: 16px; border-collapse: collapse; text-align: left">
@@ -410,8 +410,9 @@ async function runIsland() {
 
 <style scoped>
 .stat strong {
-  font-size: 1.35rem;
+  font-size: 1.3rem;
   line-height: 1.25;
+  white-space: nowrap;
 }
 
 .case-grid {
