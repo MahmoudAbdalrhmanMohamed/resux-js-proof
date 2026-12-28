@@ -208,6 +208,7 @@ async function measureFrame(path: string, mode: "load" | "click"): Promise<Repor
 
   let clickedAt: number | null = null
   if (mode === "click") {
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 400))
     const button = frame.contentDocument?.querySelector("button")
     if (button) {
       const win = frame.contentWindow
