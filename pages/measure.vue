@@ -266,6 +266,82 @@ async function runIsland() {
   frameIsland.value = await measureFrame("/island", "load")
   busy.value = ""
 }
+
+function bytesBeforeClick(report: Report | null): number {
+  if (!report) {
+    return 0
+  }
+  let total = 0
+  for (const entry of report.scripts) {
+    if (report.clickedAt === null || entry.start < report.clickedAt) {
+      total += entry.transfer
+    }
+  }
+  return total
+}
+
+function figureMax(): number {
+  let max = 1
+  const values = [scriptBytes(frameStatic.value), scriptBytes(frameHandler.value), scriptBytes(frameIsland.value)]
+  for (const value of values) {
+    if (value > max) {
+      max = value
+    }
+  }
+  return max
+}
+
+function barWidth(bytes: number): string {
+  return Math.round((bytes / figureMax()) * 100) + "%"
+}
+
+function staticBar(): string {
+  const report = frameStatic.value
+  return barWidth(report ? scriptBytes(report) : 0)
+}
+
+function handlerLoadBar(): string {
+  const report = frameHandler.value
+  return barWidth(report ? bytesBeforeClick(report) : 0)
+}
+
+function handlerClickBar(): string {
+  const report = frameHandler.value
+  return barWidth(report ? scriptBytes(report) : 0)
+}
+
+function islandBar(): string {
+  const report = frameIsland.value
+  return barWidth(report ? scriptBytes(report) : 0)
+}
+
+function valueWithCache(report: Report | null): string {
+  if (!report) {
+    return "not measured"
+  }
+  const base = scriptBytes(report) + "\u00a0B"
+  const cached = cachedCount(report)
+  return cached > 0 ? base + " (" + cached + " cached)" : base
+}
+
+function staticValue(): string {
+  const report = frameStatic.value
+  return report ? scriptBytes(report) + "\u00a0B" : "not measured"
+}
+
+function handlerLoadValue(): string {
+  const report = frameHandler.value
+  return report ? bytesBeforeClick(report) + "\u00a0B" : "not measured"
+}
+
+function handlerClickValue(): string {
+  return valueWithCache(frameHandler.value)
+}
+
+function islandValue(): string {
+  return valueWithCache(frameIsland.value)
+}
+
 </script>
 
 <template>
@@ -283,49 +359,82 @@ async function runIsland() {
     </section>
 
     <section class="stats-panel">
-      <div class="stats-grid">
-        <article class="stat">
-          <span>Runtime at page load</span>
-          <strong>{{ runtimeTiming(self) }}</strong>
-        </article>
-        <article class="stat">
-          <span>JavaScript requests</span>
-          <strong>{{ self ? self.scripts.length : 0 }}</strong>
-        </article>
-        <article class="stat">
-          <span>JavaScript transferred</span>
-          <strong style="white-space: nowrap">{{ scriptBytes(self) + " B" }}</strong>
-        </article>
+      <p class="eyebrow">What arrived, and when</p>
+      <div class="figure">
+        <div class="figure-row">
+          <span class="figure-label">/static, nothing interactive</span>
+          <span class="track"><span class="fill" :style="{ width: staticBar() }"></span></span>
+          <span class="figure-value">{{ staticValue() }}</span>
+          <button :disabled="busy !== ''" @click="runStatic">Measure</button>
+        </div>
+        <div class="figure-row">
+          <span class="figure-label">/handler, at page load</span>
+          <span class="track"><span class="fill" :style="{ width: handlerLoadBar() }"></span></span>
+          <span class="figure-value">{{ handlerLoadValue() }}</span>
+          <span class="figure-spacer"></span>
+        </div>
+        <div class="figure-row">
+          <span class="figure-label">/handler, after one click</span>
+          <span class="track"><span class="fill" :style="{ width: handlerClickBar() }"></span></span>
+          <span class="figure-value">{{ handlerClickValue() }}</span>
+          <button :disabled="busy !== ''" @click="runHandler">Measure</button>
+        </div>
       </div>
-      <div class="stats-grid" style="margin-top: 12px">
-        <article class="stat">
-          <span>data-rx-resume</span>
-          <strong>{{ markerPath(self) }}</strong>
-        </article>
-        <article class="stat">
-          <span>Inline scripts (payload + bootstrap)</span>
-          <strong>{{ self ? self.inlineCount : 0 }}</strong>
-        </article>
-        <article class="stat">
-          <span>Inline script bytes</span>
-          <strong style="white-space: nowrap">{{ (self ? self.inlineBytes : 0) + " B" }}</strong>
-        </article>
-      </div>
-      <p class="lede" style="margin-top: 16px; font-size: 1rem">
-        The marker is set by the inline bootstrap in the HTML, before any script request. This page's own code only
-        exists once the runtime has registered, so the value it can read is the one after your click: the change from
-        pending to resumed happened before this code ran. The three cards below watch that change inside another
-        document, where it can be seen from the start.
+      <p class="note">
+        Each bar is the JavaScript that page transferred, read from this browser's performance entries when you
+        pressed its button. An empty bar is zero bytes: nothing to download, nothing to run. The handler page is
+        measured by loading it in a frame below and pressing its button there.
       </p>
+      <div class="figure-row cost-row">
+        <span class="figure-label">Cost of an island page, at page load</span>
+        <span class="track"><span class="fill fill-cost" :style="{ width: islandBar() }"></span></span>
+        <span class="figure-value">{{ islandValue() }}</span>
+        <button :disabled="busy !== ''" @click="runIsland">Measure</button>
+      </div>
     </section>
 
     <section class="stats-panel">
       <p class="eyebrow">This page</p>
+      <div class="stats-grid">
+        <article class="metric">
+          <span class="label">Runtime at page load</span>
+          <span class="value">{{ runtimeTiming(self) }}</span>
+        </article>
+        <article class="metric">
+          <span class="label">JavaScript requests</span>
+          <span class="value">{{ self ? self.scripts.length : 0 }}</span>
+        </article>
+        <article class="metric">
+          <span class="label">JavaScript transferred</span>
+          <span class="value">{{ scriptBytes(self) + "\u00a0B" }}</span>
+        </article>
+      </div>
+      <div class="stats-grid" style="margin-top: 12px">
+        <article class="metric">
+          <span class="label">data-rx-resume</span>
+          <span class="value">{{ markerPath(self) }}</span>
+        </article>
+        <article class="metric">
+          <span class="label">Inline scripts (payload + bootstrap)</span>
+          <span class="value">{{ self ? self.inlineCount : 0 }}</span>
+        </article>
+        <article class="metric">
+          <span class="label">Inline script bytes</span>
+          <span class="value">{{ (self ? self.inlineBytes : 0) + "\u00a0B" }}</span>
+        </article>
+      </div>
+      <p class="note">
+        The marker is set by the inline bootstrap in the HTML, before any script request. This page's own code only
+        exists once the runtime has registered, so the value it can read is the one after your click: the change from
+        pending to resumed happened before this code ran. The framed pages above watch that change in another document,
+        where it can be seen from the start.
+      </p>
       <div v-if="self">
-        <article v-if="self.doc" class="stat">
-          <span>Document</span>
-          <strong style="white-space: nowrap">{{ self.doc.transfer + " B" }}</strong>
-          <p>{{ self.doc.decoded }} B decoded, response end {{ self.doc.end }} ms</p>
+        <article v-if="self.doc" class="metric" style="margin-top: 16px">
+          <span class="label">Document</span>
+          <span class="value">{{ self.doc.transfer + "\u00a0B transferred" }}</span>
+          <p class="line">{{ self.doc.decoded + "\u00a0B decoded" }}</p>
+          <p class="line">{{ "response end " + self.doc.end + "\u00a0ms" }}</p>
         </article>
         <table v-if="self.scripts.length > 0" style="width: 100%; margin-top: 16px; border-collapse: collapse; text-align: left">
           <thead>
@@ -347,23 +456,20 @@ async function runIsland() {
             </tr>
           </tbody>
         </table>
-        <p v-if="self.scripts.length === 0" class="lede" style="font-size: 1rem">
-          No JavaScript request had been made when this was measured.
-        </p>
-        <p v-if="self.clickedAt !== null" class="lede" style="font-size: 1rem">
+        <p v-if="self.scripts.length === 0" class="note">No JavaScript request had been made when this was measured.</p>
+        <p v-if="self.clickedAt !== null" class="note">
           You pressed the button at {{ self.clickedAt }} ms. The first script request started at {{ self.firstScriptAt }} ms.
         </p>
       </div>
-      <p v-if="!self" class="lede" style="font-size: 1rem">Nothing has been measured yet.</p>
+      <p v-if="!self" class="note">Nothing has been measured yet.</p>
     </section>
 
     <section class="stats-panel">
-      <p class="eyebrow">The three cases</p>
+      <p class="eyebrow">The pages measured</p>
       <div class="case-grid">
         <article class="case">
           <p class="eyebrow">No handler, no island</p>
           <h2><ResuxLink to="/static">/static</ResuxLink></h2>
-          <button :disabled="busy !== ''" @click="runStatic">Measure /static</button>
           <div v-if="frameStatic">
             <p>{{ runtimeTiming(frameStatic) }}</p>
             <p>{{ frameStatic.scripts.length }} JavaScript requests, {{ scriptBytes(frameStatic) }} B transferred, {{ scriptDecoded(frameStatic) }} B decoded</p>
@@ -373,11 +479,11 @@ async function runIsland() {
               <li v-for="entry in frameStatic.scripts" :key="entry.url"><code>{{ entry.url }}</code> {{ entry.transfer }} B transferred, {{ entry.decoded }} B decoded</li>
             </ul>
           </div>
+          <p v-else>Not measured yet.</p>
         </article>
         <article class="case">
           <p class="eyebrow">One handler</p>
           <h2><ResuxLink to="/handler">/handler</ResuxLink></h2>
-          <button :disabled="busy !== ''" @click="runHandler">Measure /handler</button>
           <div v-if="frameHandler">
             <p>{{ runtimeTiming(frameHandler) }}</p>
             <p>{{ frameHandler.scripts.length }} JavaScript requests, {{ scriptBytes(frameHandler) }} B transferred, {{ scriptDecoded(frameHandler) }} B decoded</p>
@@ -388,11 +494,11 @@ async function runIsland() {
               <li v-for="entry in frameHandler.scripts" :key="entry.url"><code>{{ entry.url }}</code> {{ entry.transfer }} B transferred, {{ entry.decoded }} B decoded</li>
             </ul>
           </div>
+          <p v-else>Not measured yet.</p>
         </article>
         <article class="case">
-          <p class="eyebrow">One island</p>
+          <p class="eyebrow">The expensive case</p>
           <h2><ResuxLink to="/island">/island</ResuxLink></h2>
-          <button :disabled="busy !== ''" @click="runIsland">Measure /island</button>
           <div v-if="frameIsland">
             <p>{{ runtimeTiming(frameIsland) }}</p>
             <p>{{ frameIsland.scripts.length }} JavaScript requests, {{ scriptBytes(frameIsland) }} B transferred, {{ scriptDecoded(frameIsland) }} B decoded</p>
@@ -402,6 +508,7 @@ async function runIsland() {
               <li v-for="entry in frameIsland.scripts" :key="entry.url"><code>{{ entry.url }}</code> {{ entry.transfer }} B transferred, {{ entry.decoded }} B decoded</li>
             </ul>
           </div>
+          <p v-else>Not measured yet.</p>
         </article>
       </div>
       <div id="measure-frames" style="margin-top: 16px"></div>
@@ -409,7 +516,96 @@ async function runIsland() {
   </main>
 </template>
 
+
 <style scoped>
+.figure {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.figure-row {
+  display: grid;
+  grid-template-columns: minmax(190px, 250px) 1fr 200px 96px;
+  gap: 12px;
+  align-items: center;
+}
+
+.figure-label {
+  color: #1b1f23;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.track {
+  display: block;
+  height: 18px;
+  border: 1px solid #cfd6dc;
+  border-radius: 4px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: #28666e;
+}
+
+.fill-cost {
+  background: #c8553d;
+}
+
+.figure-value {
+  color: #1b1f23;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cost-row {
+  margin-top: 24px;
+  border-top: 1px solid #d7dde2;
+  padding-top: 18px;
+}
+
+.note {
+  margin: 14px 0 0;
+  color: #4d5358;
+  line-height: 1.55;
+}
+
+.metric {
+  border: 1px solid #d7dde2;
+  border-radius: 8px;
+  padding: 18px;
+  background: #ffffff;
+}
+
+.metric .label {
+  display: block;
+  color: #66717a;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.metric .value {
+  display: block;
+  margin-top: 14px;
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.metric .line {
+  margin: 6px 0 0;
+  color: #4d5358;
+  white-space: nowrap;
+}
+
 .stat strong {
   font-size: 1.3rem;
   line-height: 1.25;
@@ -463,6 +659,14 @@ async function runIsland() {
 @media (max-width: 720px) {
   .case-grid {
     grid-template-columns: 1fr;
+  }
+
+  .figure-row {
+    grid-template-columns: 1fr;
+  }
+
+  .figure-value {
+    text-align: left;
   }
 }
 </style>
